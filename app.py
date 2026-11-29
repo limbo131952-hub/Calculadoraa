@@ -304,3 +304,24 @@ with tab3:
         st.markdown("---")
         k1, k2, k3 = st.columns(3)
         k1.metric("Tu PVP Actual", f"${mi_pvp:.2f}")
+
+with tab4:
+  st.subheader("Base de Datos Permanente en la Nube")
+  df_bd = cargar_datos()
+  if df_bd.empty:
+    st.info("No hay registros guardados todavía.")
+  else:
+    st.dataframe(df_bd, width="stretch")
+
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+      df_bd.to_excel(writer, index=False, sheet_name="Proveedores")
+
+    st.download_button(
+        label="📥 Descargar Copia en Excel (.xlsx)",
+        data=buffer.getvalue(),
+        file_name="base_datos_proveedores_novedades_tino.xlsx",
+        mime=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+    )
