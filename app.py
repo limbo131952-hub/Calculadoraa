@@ -65,7 +65,7 @@ def cargar_datos():
     )
 
 
-st.title(f"🧮 {NOMBRE_NEGOCIO} — Control de Precios y Proveedores")
+st.title(f"🧮 {NOMBRE_NEGOCIO} — Control de Precios y Estudio de Mercado")
 
 st.sidebar.header(f"👤 Usuario: {st.session_state.usuario_actual}")
 if st.sidebar.button("Cerrar Sesión"):
@@ -110,12 +110,15 @@ st.sidebar.info(
     f" por Producto:** {porcentaje_gasto_fijo:.2f}%"
 )
 
-tab1, tab2, tab3 = st.tabs([
+# 4 PESTAÑAS (Las 3 originales + la nueva de Estudio de Mercado)
+tab1, tab2, tab3, tab4 = st.tabs([
     "➕ Calcular y Guardar",
     "🔍 Comparar Proveedores",
+    "📊 Estudio de Mercado",
     "📥 Base de Datos (Excel)",
 ])
 
+# PESTAÑA 1: CALCULAR Y GUARDAR (INTACTA)
 with tab1:
   st.subheader("Ingresar y Guardar Producto")
   col1, col2 = st.columns(2)
@@ -199,6 +202,7 @@ with tab1:
       except Exception as e:
         st.error(f"No se pudo guardar en la nube: {e}")
 
+# PESTAÑA 2: COMPARAR PROVEEDORES (INTACTA)
 with tab2:
   st.subheader("Comparativa de Proveedores")
   df_todos = cargar_datos()
@@ -244,23 +248,59 @@ with tab2:
             width="stretch",
         )
 
+# PESTAÑA 3: NUEVO MÓDULO DE ESTUDIO DE MERCADO
 with tab3:
-  st.subheader("Base de Datos Permanente en la Nube")
-  df_bd = cargar_datos()
-  if df_bd.empty:
-    st.info("No hay registros guardados todavía.")
-  else:
-    st.dataframe(df_bd, width="stretch")
+  st.subheader("📊 Estudio de Mercado vs. Competencia")
+  st.write(
+      "Compara tus precios guardados frente a los almacenes de la competencia."
+  )
 
-    buffer = io.BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-      df_bd.to_excel(writer, index=False, sheet_name="Proveedores")
-
-    st.download_button(
-        label="📥 Descargar Copia en Excel (.xlsx)",
-        data=buffer.getvalue(),
-        file_name="base_datos_proveedores_novedades_tino.xlsx",
-        mime=(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        ),
+  df_mercado = cargar_datos()
+  if df_mercado.empty:
+    st.info(
+        "Primero registra productos en la primera pestaña para poder"
+        " compararlos con la competencia."
     )
+  else:
+    # Crear lista clara de productos registrados
+    df_mercado["Costo_Real_Total"] = pd.to_numeric(
+        df_mercado["Costo_Real_Total"], errors="coerce"
+    )
+    df_mercado["PVP_Final"] = pd.to_numeric(
+        df_mercado["PVP_Final"], errors="coerce"
+    )
+    df_mercado = df_mercado.dropna(subset=["Costo_Real_Total", "PVP_Final"])
+
+    opciones_prod = [
+        f"{row['Producto']} (Prov: {row['Proveedor']} | Tu PVP:"
+        f" ${row['PVP_Final']:.2f})"
+        for _, row in df_mercado.iterrows()
+    ]
+
+    seleccion = st.selectbox("1. Elige tu producto:", opciones_prod)
+    indice_sel = opciones_prod.index(seleccion)
+    fila_prod = df_mercado.iloc[indice_sel]
+
+    c1, c2 = st.columns(2)
+    with c1:
+      nombre_competencia = st.text_input(
+          "2. Nombre del Almacén Competidor (ej. Comercial López):"
+      ).strip()
+    with c2:
+      precio_competencia = st.number_input(
+          "3. Precio al público de la competencia ($):",
+          min_value=0.01,
+          format="%.2f",
+          step=0.25,
+      )
+
+    if st.button("Analizar Mercado", type="primary"):
+      if not nombre_competencia:
+        st.warning("⚠️ Escribe el nombre del almacén competidor.")
+      else:
+        mi_pvp = float(fila_prod["PVP_Final"])
+        mi_costo_real = float(fila_prod["Costo_Real_Total"])
+        diferencia = mi_pvp - precio_competencia
+        porcentaje_dif = (diferencia / precio_competencia) * 100
+
+        # Calcular ganancia si igualamos el precio de la competencia (descontando IVA 15%)
