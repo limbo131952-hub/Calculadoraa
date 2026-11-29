@@ -213,7 +213,7 @@ with tab2:
           df_todos["Producto"]
           .astype(str)
           .str.contains(busqueda, case=False, na=False)
-      ]
+      ].copy()
 
       if resultados.empty:
         st.warning(f"No se encontraron registros para '{busqueda}'.")
@@ -221,13 +221,16 @@ with tab2:
         resultados["Costo_Real_Total"] = pd.to_numeric(
             resultados["Costo_Real_Total"], errors="coerce"
         )
-        resultados_ordenados = resultados.sort_values(by="Costo_Real_Total")
-        mejor = resultados_ordenados.iloc
+        resultados_ordenados = resultados.sort_values(
+            by="Costo_Real_Total"
+        ).reset_index(drop=True)
+        mejor_prov = resultados_ordenados.at[0, "Proveedor"]
+        mejor_costo = float(resultados_ordenados.at[0, "Costo_Real_Total"])
+        mejor_pvp = float(resultados_ordenados.at[0, "PVP_Final"])
 
         st.success(
-            f"🏆 MEJOR OPCIÓN: **{mejor['Proveedor']}** | Costo Real:"
-            f" **${float(mejor['Costo_Real_Total']):.2f}** | PVP Final:"
-            f" **${float(mejor['PVP_Final']):.2f}**"
+            f"🏆 MEJOR OPCIÓN: **{mejor_prov}** | Costo Real:"
+            f" **${mejor_costo:.2f}** | PVP Final: **${mejor_pvp:.2f}**"
         )
         st.dataframe(
             resultados_ordenados[[
