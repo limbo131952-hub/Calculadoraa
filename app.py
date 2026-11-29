@@ -2,6 +2,7 @@ from datetime import datetime
 import io
 import pandas as pd
 import streamlit as st
+from streamlit_gsheets import GSheetsConnection
 
 NOMBRE_NEGOCIO = "Novedades Tino"
 
@@ -38,10 +39,33 @@ if not st.session_state.autenticado:
       st.error("❌ Usuario o contraseña incorrectos.")
   st.stop()
 
-st.title(f"🧮 {NOMBRE_NEGOCIO} — Control de Precios y Proveedores")
+conn = st.connection("gsheets", type=GSheetsConnection)
 
-if "bd_productos" not in st.session_state:
-  st.session_state.bd_productos = []
+
+def cargar_datos():
+  try:
+    df = conn.read(ttl=0)
+    df = df.dropna(how="all")
+    return df
+  except Exception:
+    return pd.DataFrame(
+        columns=[
+            "Fecha",
+            "Producto",
+            "Proveedor",
+            "Costo_Proveedor",
+            "Gasto_Fijo_Asignado",
+            "Costo_Real_Total",
+            "Margen_Pct",
+            "Ganancia_Neta_Libre",
+            "Subtotal_Sin_IVA",
+            "IVA_15_Pct",
+            "PVP_Final",
+        ]
+    )
+
+
+st.title(f"🧮 {NOMBRE_NEGOCIO} — Control de Precios y Proveedores")
 
 st.sidebar.header(f"👤 Usuario: {st.session_state.usuario_actual}")
 if st.sidebar.button("Cerrar Sesión"):
@@ -151,7 +175,7 @@ with tab1:
         st.write(f"- **IVA Ecuador (15%):** ${valor_iva:,.2f}")
 
       fecha_hoy = datetime.now().strftime("%Y-%m-%d %H:%M")
-      st.session_state.bd_productos.append({
+      nuevo_registro = pd.DataFrame([{
           "Fecha": fecha_hoy,
           "Producto": nombre_producto,
           "Proveedor": proveedor,
@@ -163,35 +187,47 @@ with tab1:
           "Subtotal_Sin_IVA": round(precio_sin_iva, 2),
           "IVA_15_Pct": round(valor_iva, 2),
           "PVP_Final": round(precio_final_publico, 2),
-      })
+      }])
+
+      try:
+        df_actual = cargar_datos()
+        df_actualizado = pd.concat(
+            [df_actual, nuevo_registro], ignore_index=True
+        )
+        conn.update(data=df_actualizado)
+        st.toast("💾 Guardado permanentemente en la nube", icon="☁️")
+      except Exception as e:
+        st.error(f"No se pudo guardar en la nube: {e}")
 
 with tab2:
   st.subheader("Comparativa de Proveedores")
-  if not st.session_state.bd_productos:
-    st.info(
-        "Aún no tienes productos guardados. Registra productos en la primera"
-        " pestaña para compararlos."
-    )
+  df_todos = cargar_datos()
+  if df_todos.empty:
+    st.info("Aún no tienes productos guardados en tu base de datos.")
   else:
     busqueda = st.text_input(
         "Escribe el nombre del producto a comparar:"
     ).strip()
     if busqueda:
-      df_todos = pd.DataFrame(st.session_state.bd_productos)
       resultados = df_todos[
-          df_todos["Producto"].str.contains(busqueda, case=False, na=False)
+          df_todos["Producto"]
+          .astype(str)
+          .str.contains(busqueda, case=False, na=False)
       ]
 
       if resultados.empty:
         st.warning(f"No se encontraron registros para '{busqueda}'.")
       else:
+        resultados["Costo_Real_Total"] = pd.to_numeric(
+            resultados["Costo_Real_Total"], errors="coerce"
+        )
         resultados_ordenados = resultados.sort_values(by="Costo_Real_Total")
-        mejor = resultados_ordenados.iloc[0]
+        mejor = resultados_ordenados.iloc
 
         st.success(
             f"🏆 MEJOR OPCIÓN: **{mejor['Proveedor']}** | Costo Real:"
-            f" **${mejor['Costo_Real_Total']:.2f}** | PVP Final:"
-            f" **${mejor['PVP_Final']:.2f}**"
+            f" **${float(mejor['Costo_Real_Total']):.2f}** | PVP Final:"
+            f" **${float(mejor['PVP_Final']):.2f}**"
         )
         st.dataframe(
             resultados_ordenados[[
@@ -206,11 +242,11 @@ with tab2:
         )
 
 with tab3:
-  st.subheader("Historial Completo de Proveedores")
-  if not st.session_state.bd_productos:
+  st.subheader("Base de Datos Permanente en la Nube")
+  df_bd = cargar_datos()
+  if df_bd.empty:
     st.info("No hay registros guardados todavía.")
   else:
-    df_bd = pd.DataFrame(st.session_state.bd_productos)
     st.dataframe(df_bd, width="stretch")
 
     buffer = io.BytesIO()
@@ -218,7 +254,7 @@ with tab3:
       df_bd.to_excel(writer, index=False, sheet_name="Proveedores")
 
     st.download_button(
-        label="📥 Descargar Base de Datos en Excel (.xlsx)",
+        label="📥 Descargar Copia en Excel (.xlsx)",
         data=buffer.getvalue(),
         file_name="base_datos_proveedores_novedades_tino.xlsx",
         mime=(
