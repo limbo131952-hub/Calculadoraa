@@ -110,7 +110,6 @@ st.sidebar.info(
     f" por Producto:** {porcentaje_gasto_fijo:.2f}%"
 )
 
-# 4 PESTAÑAS (Las 3 originales + la nueva de Estudio de Mercado)
 tab1, tab2, tab3, tab4 = st.tabs([
     "➕ Calcular y Guardar",
     "🔍 Comparar Proveedores",
@@ -118,7 +117,6 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "📥 Base de Datos (Excel)",
 ])
 
-# PESTAÑA 1: CALCULAR Y GUARDAR (INTACTA)
 with tab1:
   st.subheader("Ingresar y Guardar Producto")
   col1, col2 = st.columns(2)
@@ -202,7 +200,6 @@ with tab1:
       except Exception as e:
         st.error(f"No se pudo guardar en la nube: {e}")
 
-# PESTAÑA 2: COMPARAR PROVEEDORES (INTACTA)
 with tab2:
   st.subheader("Comparativa de Proveedores")
   df_todos = cargar_datos()
@@ -248,7 +245,6 @@ with tab2:
             width="stretch",
         )
 
-# PESTAÑA 3: NUEVO MÓDULO DE ESTUDIO DE MERCADO
 with tab3:
   st.subheader("📊 Estudio de Mercado vs. Competencia")
   st.write(
@@ -262,24 +258,27 @@ with tab3:
         " compararlos con la competencia."
     )
   else:
-    # Crear lista clara de productos registrados
     df_mercado["Costo_Real_Total"] = pd.to_numeric(
         df_mercado["Costo_Real_Total"], errors="coerce"
     )
     df_mercado["PVP_Final"] = pd.to_numeric(
         df_mercado["PVP_Final"], errors="coerce"
     )
-    df_mercado = df_mercado.dropna(subset=["Costo_Real_Total", "PVP_Final"])
+    df_mercado = df_mercado.dropna(
+        subset=["Costo_Real_Total", "PVP_Final"]
+    ).reset_index(drop=True)
 
-    opciones_prod = [
-        f"{row['Producto']} (Prov: {row['Proveedor']} | Tu PVP:"
-        f" ${row['PVP_Final']:.2f})"
-        for _, row in df_mercado.iterrows()
-    ]
+    opciones_prod = []
+    for idx in range(len(df_mercado)):
+      p_nom = df_mercado.at[idx, "Producto"]
+      p_prov = df_mercado.at[idx, "Proveedor"]
+      p_pvp = df_mercado.at[idx, "PVP_Final"]
+      opciones_prod.append(f"{p_nom} (Prov: {p_prov} | Tu PVP: ${p_pvp:.2f})")
 
     seleccion = st.selectbox("1. Elige tu producto:", opciones_prod)
     indice_sel = opciones_prod.index(seleccion)
-    fila_prod = df_mercado.iloc[indice_sel]
+    mi_pvp = float(df_mercado.at[indice_sel, "PVP_Final"])
+    mi_costo_real = float(df_mercado.at[indice_sel, "Costo_Real_Total"])
 
     c1, c2 = st.columns(2)
     with c1:
@@ -298,9 +297,10 @@ with tab3:
       if not nombre_competencia:
         st.warning("⚠️ Escribe el nombre del almacén competidor.")
       else:
-        mi_pvp = float(fila_prod["PVP_Final"])
-        mi_costo_real = float(fila_prod["Costo_Real_Total"])
         diferencia = mi_pvp - precio_competencia
         porcentaje_dif = (diferencia / precio_competencia) * 100
+        ganancia_si_igualo = (precio_competencia / 1.15) - mi_costo_real
 
-        # Calcular ganancia si igualamos el precio de la competencia (descontando IVA 15%)
+        st.markdown("---")
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Tu PVP Actual", f"${mi_pvp:.2f}")
