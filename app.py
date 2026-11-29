@@ -253,10 +253,7 @@ with tab3:
 
   df_mercado = cargar_datos()
   if df_mercado.empty:
-    st.info(
-        "Primero registra productos en la primera pestaña para poder"
-        " compararlos con la competencia."
-    )
+    st.info("Primero registra productos en la primera pestaña.")
   else:
     df_mercado["Costo_Real_Total"] = pd.to_numeric(
         df_mercado["Costo_Real_Total"], errors="coerce"
@@ -268,42 +265,62 @@ with tab3:
         subset=["Costo_Real_Total", "PVP_Final"]
     ).reset_index(drop=True)
 
-    opciones_prod = []
-    for idx in range(len(df_mercado)):
-      p_nom = df_mercado.at[idx, "Producto"]
-      p_prov = df_mercado.at[idx, "Proveedor"]
-      p_pvp = df_mercado.at[idx, "PVP_Final"]
-      opciones_prod.append(f"{p_nom} (Prov: {p_prov} | Tu PVP: ${p_pvp:.2f})")
+    opciones_prod = [
+        f"{df_mercado.at[i, 'Producto']} (Prov:"
+        f" {df_mercado.at[i, 'Proveedor']} | Tu PVP:"
+        f" ${df_mercado.at[i, 'PVP_Final']:.2f})"
+        for i in range(len(df_mercado))
+    ]
 
     seleccion = st.selectbox("1. Elige tu producto:", opciones_prod)
-    indice_sel = opciones_prod.index(seleccion)
-    mi_pvp = float(df_mercado.at[indice_sel, "PVP_Final"])
-    mi_costo_real = float(df_mercado.at[indice_sel, "Costo_Real_Total"])
+    idx = opciones_prod.index(seleccion)
+    mi_pvp = float(df_mercado.at[idx, "PVP_Final"])
+    mi_costo = float(df_mercado.at[idx, "Costo_Real_Total"])
 
     c1, c2 = st.columns(2)
     with c1:
-      nombre_competencia = st.text_input(
-          "2. Nombre del Almacén Competidor (ej. Comercial López):"
-      ).strip()
+      comp_nombre = st.text_input("2. Nombre del Almacén Competidor:").strip()
     with c2:
-      precio_competencia = st.number_input(
-          "3. Precio al público de la competencia ($):",
+      comp_precio = st.number_input(
+          "3. Precio de la competencia ($):",
           min_value=0.01,
           format="%.2f",
-          step=0.25,
+          step=0.05,
       )
 
     if st.button("Analizar Mercado", type="primary"):
-      if not nombre_competencia:
+      if not comp_nombre:
         st.warning("⚠️ Escribe el nombre del almacén competidor.")
       else:
-        diferencia = mi_pvp - precio_competencia
-        porcentaje_dif = (diferencia / precio_competencia) * 100
-        ganancia_si_igualo = (precio_competencia / 1.15) - mi_costo_real
+        dif = mi_pvp - comp_precio
+        pct = (dif / comp_precio) * 100
+        ganancia_igualando = (comp_precio / 1.15) - mi_costo
 
         st.markdown("---")
         k1, k2, k3 = st.columns(3)
         k1.metric("Tu PVP Actual", f"${mi_pvp:.2f}")
+        k2.metric(f"PVP {comp_nombre}", f"${comp_precio:.2f}")
+        k3.metric("Diferencia", f"${abs(dif):.2f}", delta=f"{pct:+.1f}%")
+
+        if mi_pvp <= comp_precio:
+          st.success(
+              "🟢 **PRECIO COMPETITIVO:** Tu precio es igual o más bajo que"
+              f" **{comp_nombre}**."
+          )
+        elif ganancia_igualando > 0:
+          sugerido = max(comp_precio - 0.05, (mi_costo * 1.15) + 0.02)
+          gan_sug = (sugerido / 1.15) - mi_costo
+          st.warning(
+              f"🟡 **ALERTA DE MARGEN:** Estás **${dif:.2f}** más caro que"
+              f" **{comp_nombre}**. Puedes bajar tu PVP a **${sugerido:.2f}**"
+              f" y aún ganar **${gan_sug:.2f}** netos."
+          )
+        else:
+          st.error(
+              "🔴 **PELIGRO DE PÉRDIDA:** Si igualas el precio de"
+              f" **{comp_nombre}** (${comp_precio:.2f}) perderías"
+              f" **${abs(ganancia_igualando):.2f}** por unidad."
+          )
 
 with tab4:
   st.subheader("Base de Datos Permanente en la Nube")
@@ -312,11 +329,9 @@ with tab4:
     st.info("No hay registros guardados todavía.")
   else:
     st.dataframe(df_bd, width="stretch")
-
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
       df_bd.to_excel(writer, index=False, sheet_name="Proveedores")
-
     st.download_button(
         label="📥 Descargar Copia en Excel (.xlsx)",
         data=buffer.getvalue(),
