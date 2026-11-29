@@ -186,7 +186,7 @@ with tab2:
         st.warning(f"No se encontraron registros para '{busqueda}'.")
       else:
         resultados_ordenados = resultados.sort_values(by="Costo_Real_Total")
-        mejor = resultados_ordenados.iloc
+        mejor = resultados_ordenados.iloc[0]
 
         st.success(
             f"🏆 MEJOR OPCIÓN: **{mejor['Proveedor']}** | Costo Real:"
@@ -202,7 +202,7 @@ with tab2:
                 "Ganancia_Neta_Libre",
                 "PVP_Final",
             ]],
-            use_container_width=True,
+            width="stretch",
         )
 
 with tab3:
@@ -211,7 +211,7 @@ with tab3:
     st.info("No hay registros guardados todavía.")
   else:
     df_bd = pd.DataFrame(st.session_state.bd_productos)
-    st.dataframe(df_bd, use_container_width=True)
+    st.dataframe(df_bd, width="stretch")
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
