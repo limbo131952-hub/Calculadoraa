@@ -41,28 +41,30 @@ if not st.session_state.autenticado:
 
 conn = st.connection("gsheets", type=GSheetsConnection)
 
+COLUMNAS_BASE = [
+    "Fecha",
+    "Producto",
+    "Proveedor",
+    "Costo_Proveedor",
+    "Gasto_Fijo_Asignado",
+    "Costo_Real_Total",
+    "Margen_Pct",
+    "Ganancia_Neta_Libre",
+    "Subtotal_Sin_IVA",
+    "IVA_15_Pct",
+    "PVP_Final",
+]
+
 
 def cargar_datos():
   try:
     df = conn.read(ttl=0)
     df = df.dropna(how="all")
+    if df.empty:
+      return pd.DataFrame(columns=COLUMNAS_BASE)
     return df
   except Exception:
-    return pd.DataFrame(
-        columns=[
-            "Fecha",
-            "Producto",
-            "Proveedor",
-            "Costo_Proveedor",
-            "Gasto_Fijo_Asignado",
-            "Costo_Real_Total",
-            "Margen_Pct",
-            "Ganancia_Neta_Libre",
-            "Subtotal_Sin_IVA",
-            "IVA_15_Pct",
-            "PVP_Final",
-        ]
-    )
+    return pd.DataFrame(columns=COLUMNAS_BASE)
 
 
 st.title(f"🧮 {NOMBRE_NEGOCIO} — Control de Precios y Estudio de Mercado")
@@ -222,6 +224,9 @@ with tab2:
         resultados["Costo_Real_Total"] = pd.to_numeric(
             resultados["Costo_Real_Total"], errors="coerce"
         )
+        resultados["PVP_Final"] = pd.to_numeric(
+            resultados["PVP_Final"], errors="coerce"
+        )
         resultados_ordenados = resultados.sort_values(
             by="Costo_Real_Total"
         ).reset_index(drop=True)
@@ -242,7 +247,7 @@ with tab2:
                 "Ganancia_Neta_Libre",
                 "PVP_Final",
             ]],
-            width="stretch",
+            use_container_width=True,
         )
 
 with tab3:
@@ -265,78 +270,43 @@ with tab3:
         subset=["Costo_Real_Total", "PVP_Final"]
     ).reset_index(drop=True)
 
-    opciones_prod = [
-        f"{df_mercado.at[i, 'Producto']} (Prov:"
-        f" {df_mercado.at[i, 'Proveedor']} | Tu PVP:"
-        f" ${df_mercado.at[i, 'PVP_Final']:.2f})"
-        for i in range(len(df_mercado))
-    ]
-
-    seleccion = st.selectbox("1. Elige tu producto:", opciones_prod)
-    idx = opciones_prod.index(seleccion)
-    mi_pvp = float(df_mercado.at[idx, "PVP_Final"])
-    mi_costo = float(df_mercado.at[idx, "Costo_Real_Total"])
-
-    c1, c2 = st.columns(2)
-    with c1:
-      comp_nombre = st.text_input("2. Nombre del Almacén Competidor:").strip()
-    with c2:
-      comp_precio = st.number_input(
-          "3. Precio de la competencia ($):",
-          min_value=0.01,
-          format="%.2f",
-          step=0.05,
+    if df_mercado.empty:
+      st.info("No hay productos con valores numéricos válidos para analizar.")
+    else:
+      idx = st.selectbox(
+          "1. Elige tu producto:",
+          options=range(len(df_mercado)),
+          format_func=lambda i: (
+              f"{df_mercado.at[i, 'Producto']} (Prov:"
+              f" {df_mercado.at[i, 'Proveedor']} | Tu PVP:"
+              f" ${df_mercado.at[i, 'PVP_Final']:.2f})"
+          ),
       )
 
-    if st.button("Analizar Mercado", type="primary"):
-      if not comp_nombre:
-        st.warning("⚠️ Escribe el nombre del almacén competidor.")
-      else:
-        dif = mi_pvp - comp_precio
-        pct = (dif / comp_precio) * 100
-        ganancia_igualando = (comp_precio / 1.15) - mi_costo
+      mi_pvp = float(df_mercado.at[idx, "PVP_Final"])
+      mi_costo = float(df_mercado.at[idx, "Costo_Real_Total"])
 
-        st.markdown("---")
-        k1, k2, k3 = st.columns(3)
-        k1.metric("Tu PVP Actual", f"${mi_pvp:.2f}")
-        k2.metric(f"PVP {comp_nombre}", f"${comp_precio:.2f}")
-        k3.metric("Diferencia", f"${abs(dif):.2f}", delta=f"{pct:+.1f}%")
+      c1, c2 = st.columns(2)
+      with c1:
+        comp_nombre = st.text_input("2. Nombre del Almacén Competidor:").strip()
+      with c2:
+        comp_precio = st.number_input(
+            "3. Precio de la competencia ($):",
+            min_value=0.01,
+            format="%.2f",
+            step=0.05,
+        )
 
-        if mi_pvp <= comp_precio:
-          st.success(
-              "🟢 **PRECIO COMPETITIVO:** Tu precio es igual o más bajo que"
-              f" **{comp_nombre}**."
-          )
-        elif ganancia_igualando > 0:
-          sugerido = max(comp_precio - 0.05, (mi_costo * 1.15) + 0.02)
-          gan_sug = (sugerido / 1.15) - mi_costo
-          st.warning(
-              f"🟡 **ALERTA DE MARGEN:** Estás **${dif:.2f}** más caro que"
-              f" **{comp_nombre}**. Puedes bajar tu PVP a **${sugerido:.2f}**"
-              f" y aún ganar **${gan_sug:.2f}** netos."
-          )
+      if st.button("Analizar Mercado", type="primary"):
+        if not comp_nombre:
+          st.warning("⚠️ Escribe el nombre del almacén competidor.")
         else:
-          st.error(
-              "🔴 **PELIGRO DE PÉRDIDA:** Si igualas el precio de"
-              f" **{comp_nombre}** (${comp_precio:.2f}) perderías"
-              f" **${abs(ganancia_igualando):.2f}** por unidad."
-          )
+          dif = mi_pvp - comp_precio
+          pct = (dif / comp_precio) * 100
+          ganancia_igualando = (comp_precio / 1.15) - mi_costo
 
-with tab4:
-  st.subheader("Base de Datos Permanente en la Nube")
-  df_bd = cargar_datos()
-  if df_bd.empty:
-    st.info("No hay registros guardados todavía.")
-  else:
-    st.dataframe(df_bd, width="stretch")
-    buffer = io.BytesIO()
-    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-      df_bd.to_excel(writer, index=False, sheet_name="Proveedores")
-    st.download_button(
-        label="📥 Descargar Copia en Excel (.xlsx)",
-        data=buffer.getvalue(),
-        file_name="base_datos_proveedores_novedades_tino.xlsx",
-        mime=(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        ),
-    )
+          st.markdown("---")
+          k1, k2, k3 = st.columns(3)
+          k1.metric("Tu PVP Actual", f"${mi_pvp:.2f}")
+          k2.metric(f"PVP {comp_nombre}", f"${comp_precio:.2f}")
+
